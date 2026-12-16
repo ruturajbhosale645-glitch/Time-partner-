@@ -1,85 +1,148 @@
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
+import type { User } from "@supabase/supabase-js";
 import {
-  Home, MessageCircle, UserRound, Search,
-  MapPin, ShieldCheck, Heart, CalendarDays,
-  Phone, Video, Menu
+  Home,
+  MessageCircle,
+  UserRound,
+  ShieldCheck,
+  LogOut,
+  Users
 } from "lucide-react";
+import { supabase } from "./utils/supabase";
 
 type Tab = "home" | "chat" | "profile";
 
-function App() {
+export default function App() {
   const [tab, setTab] = useState<Tab>("home");
-  const [search, setSearch] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [isSignup, setIsSignup] = useState(true);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  const people = [
-    { name: "Aarav", city: "Pune", distance: "1.2 km", price: "₹300/hr", activity: "Dinner & Company" },
-    { name: "Riya", city: "Pune", distance: "2.5 km", price: "₹400/hr", activity: "Dance & Events" },
-    { name: "Kabir", city: "Pune", distance: "3.8 km", price: "₹250/hr", activity: "Games & Activities" }
-  ];
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+      setLoading(false);
+    });
 
-  const chats = [
-    { name: "Aarav", message: "Hello! Are you available today?" },
-    { name: "Riya", message: "Let's discuss the meeting." }
-  ];
+    const { data: listener } =
+      supabase.auth.onAuthStateChange((_event, session) => {
+        setUser(session?.user ?? null);
+      });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  async function handleAuth(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    setAuthLoading(true);
+
+    try {
+      if (isSignup) {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { display_name: name }
+          }
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          setMessage("Account created successfully!");
+        } else {
+          setMessage("Account created. Please verify your email.");
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password
+        });
+
+        if (error) throw error;
+        setMessage("Login successful!");
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Something went wrong."
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setUser(null);
+    setMessage("Logged out successfully.");
+  }
+
+  if (loading) {
+    return <div className="app">Loading MeetNova...</div>;
+  }
 
   return (
     <div className="app">
       <header className="header">
         <div className="brand">
-          <span className="brand-icon">T</span>
-          <span>TimePartner</span>
+          <span className="brand-icon">M</span>
+          <span>MeetNova</span>
         </div>
-        <span className="verified"><ShieldCheck size={16}/> Safe Connections</span>
+        <span className="verified">
+          <ShieldCheck size={16} /> Safe Community
+        </span>
       </header>
 
       <main className="container">
         {tab === "home" && (
           <>
             <section className="hero">
-              <p className="eyebrow">MEET • CONNECT • EXPERIENCE</p>
-              <h1>Find people.<br/><span>Share your time.</span></h1>
-              <p>Discover verified adults nearby and book shared experiences.</p>
+              <p className="eyebrow">MEET • CONNECT • SHARE</p>
+              <h1>Find your community.</h1>
+              <p>
+                Discover people who share your hobbies,
+                interests and activities.
+              </p>
             </section>
-
-            <div className="search">
-              <Search size={19}/>
-              <input
-                placeholder="Search people or activities..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-            </div>
 
             <div className="section-heading">
               <div>
-                <h2>People Nearby</h2>
-                <p>Explore available profiles</p>
+                <h2>Explore Interests</h2>
+                <p>Find activities you enjoy</p>
               </div>
-              <MapPin size={21}/>
+              <Users size={22} />
             </div>
 
             <div className="people-grid">
-              {people.filter(p =>
-                `${p.name} ${p.activity}`.toLowerCase()
-                  .includes(search.toLowerCase())
-              ).map(person => (
-                <article className="person-card" key={person.name}>
-                  <div className="avatar">
-                    {person.name.charAt(0)}
-                    <span className="online"/>
-                  </div>
-                  <div className="person-info">
-                    <h3>{person.name} <ShieldCheck size={14}/></h3>
-                    <p>{person.activity}</p>
-                    <div className="meta">
-                      <span><MapPin size={13}/>{person.distance}</span>
-                      <span>{person.city}</span>
-                    </div>
-                    <strong>{person.price}</strong>
-                  </div>
-                  <button className="primary-btn"
-                    onClick={() => setTab("chat")}>
-                    Connect
+              {[
+                "Music & Singing",
+                "Gaming Community",
+                "Sports & Fitness",
+                "Art & Creativity",
+                "Learning Together",
+                "Photography"
+              ].map((item) => (
+                <article className="person-card" key={item}>
+                  <h3>{item}</h3>
+                  <p>Explore this interest community.</p>
+                  <button
+                    className="primary-btn"
+                    onClick={() => setTab("chat")}
+                  >
+                    Explore
                   </button>
                 </article>
               ))}
@@ -89,57 +152,118 @@ function App() {
 
         {tab === "chat" && (
           <section>
-            <h1>Messages</h1>
-            <p className="muted">Your private conversations</p>
-            {chats.map(chat => (
-              <article className="chat-card" key={chat.name}>
-                <div className="avatar">{chat.name[0]}</div>
-                <div className="person-info">
-                  <h3>{chat.name}</h3>
-                  <p>{chat.message}</p>
-                  <div className="call-actions">
-                    <button><MessageCircle size={15}/> Chat</button>
-                    <button><Phone size={15}/> Voice</button>
-                    <button><Video size={15}/> Video</button>
-                  </div>
-                </div>
-              </article>
-            ))}
+            <h1>Community</h1>
+            <p className="muted">
+              Community messaging features will be added
+              after account and privacy setup.
+            </p>
           </section>
         )}
 
         {tab === "profile" && (
           <section className="profile">
-            <div className="avatar large">T</div>
-            <h1>Your Profile</h1>
-            <p className="muted">Sign in to manage your account.</p>
-            <div className="profile-links">
-              <button><UserRound/> Edit Profile</button>
-              <button><CalendarDays/> Booking History</button>
-              <button><Heart/> Favorites</button>
-              <button><ShieldCheck/> Security & Privacy</button>
-            </div>
-            <p className="muted">Login and registration will be connected in the next stage.</p>
+            <div className="avatar large">M</div>
+            <h1>{user ? "Your Profile" : "Welcome to MeetNova"}</h1>
+
+            {user ? (
+              <>
+                <p>{user.user_metadata?.display_name || "Member"}</p>
+                <p className="muted">{user.email}</p>
+
+                <button className="primary-btn" onClick={handleLogout}>
+                  <LogOut size={16} /> Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="muted">
+                  Create your account or sign in.
+                </p>
+
+                <form onSubmit={handleAuth}>
+                  {isSignup && (
+                    <input
+                      type="text"
+                      placeholder="Your name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                    />
+                  )}
+
+                  <input
+                    type="email"
+                    placeholder="Email address"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+
+                  <input
+                    type="password"
+                    placeholder="Password (minimum 8 characters)"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={8}
+                    required
+                  />
+
+                  <button
+                    className="primary-btn"
+                    type="submit"
+                    disabled={authLoading}
+                  >
+                    {authLoading
+                      ? "Please wait..."
+                      : isSignup
+                      ? "Create Account"
+                      : "Login"}
+                  </button>
+                </form>
+
+                <button onClick={() => {
+                  setIsSignup(!isSignup);
+                  setError("");
+                  setMessage("");
+                }}>
+                  {isSignup
+                    ? "Already have an account? Login"
+                    : "New here? Create Account"}
+                </button>
+              </>
+            )}
+
+            {error && <p style={{ color: "red" }}>{error}</p>}
+            {message && <p>{message}</p>}
           </section>
         )}
       </main>
 
       <nav className="bottom-nav">
-        <button className={tab === "home" ? "active" : ""}
-          onClick={() => setTab("home")}>
-          <Home/><span>Home</span>
+        <button
+          className={tab === "home" ? "active" : ""}
+          onClick={() => setTab("home")}
+        >
+          <Home />
+          <span>Home</span>
         </button>
-        <button className={tab === "chat" ? "active" : ""}
-          onClick={() => setTab("chat")}>
-          <MessageCircle/><span>Chat</span>
+
+        <button
+          className={tab === "chat" ? "active" : ""}
+          onClick={() => setTab("chat")}
+        >
+          <MessageCircle />
+          <span>Community</span>
         </button>
-        <button className={tab === "profile" ? "active" : ""}
-          onClick={() => setTab("profile")}>
-          <UserRound/><span>Profile</span>
+
+        <button
+          className={tab === "profile" ? "active" : ""}
+          onClick={() => setTab("profile")}
+        >
+          <UserRound />
+          <span>Profile</span>
         </button>
       </nav>
     </div>
   );
 }
-
-export default App;
